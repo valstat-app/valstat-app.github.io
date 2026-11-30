@@ -1,0 +1,702 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ValStat — лёгкий трекер статистики Valorant</title>
+<meta name="description" content="ValStat — бесплатная лёгкая программа для Windows: ранги и статистика всех игроков матча, профили, история матчей, лучшие агенты по картам.">
+<meta name="theme-color" content="#060708">
+<link rel="icon" href="favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap" rel="stylesheet">
+<script>
+/* Включаем «скрыто до появления» только если анимации реально смогут отработать. */
+(function () {
+  try {
+    var d = document.documentElement;
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if ("IntersectionObserver" in window && !reduce) {
+      d.classList.add("js");
+      setTimeout(function () { if (!window.__vs) d.classList.remove("js"); }, 2500);
+    }
+  } catch (e) {}
+})();
+</script>
+<style>
+:root{
+  --bg:#060708; --tile:#0e0f12; --tile-2:#121418;
+  --ink:#f4f2ee; --dim:#a0a3ab; --mute:#6f727a;
+  --line:rgba(255,255,255,.08); --line-2:rgba(255,255,255,.14);
+  --accent:#ff4655; --accent-2:#ff6b77; --ok:#3ecf8e; --warn:#ffbe3c;
+  --wrap:1200px; --gut:clamp(20px,4vw,40px);
+  --pad:clamp(24px,3.4vw,44px);
+  --sec:clamp(88px,12vw,168px);
+  --r:28px;
+  --ease:cubic-bezier(.16,1,.3,1);
+  --font:"Onest","Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.6 var(--font);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;overflow-x:hidden;
+  background-image:radial-gradient(120% 900px at 50% -200px,#15171c 0%,rgba(6,7,8,0) 70%);background-repeat:no-repeat}
+html[lang=ru] .en,html[lang=en] .ru{display:none!important}
+a{color:inherit}
+img{max-width:100%;height:auto;display:block}
+h1,h2,h3,p,ul,ol,figure{margin:0}
+ul,ol{padding:0;list-style:none}
+::selection{background:var(--accent);color:#fff}
+:focus-visible{outline:2px solid var(--accent-2);outline-offset:3px;border-radius:6px}
+.wrap{max-width:var(--wrap);margin:0 auto;padding-inline:var(--gut)}
+[id]{scroll-margin-top:84px}
+
+/* ───── кнопки ───── */
+.btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:10px;border-radius:999px;padding:10px 18px;
+  font:600 15px/1.2 var(--font);text-decoration:none;white-space:nowrap;color:#fff;background:var(--accent);
+  transition:transform .45s var(--ease)}
+.btn::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:0 14px 40px -8px rgba(255,70,85,.6);opacity:0;transition:opacity .45s var(--ease);pointer-events:none}
+.btn:hover{transform:translateY(-2px)}
+.btn:hover::after{opacity:1}
+.btn:active{transform:translateY(0) scale(.98)}
+.btn svg{width:18px;height:18px;fill:currentColor;flex:none}
+.btn.big{font-size:17px;padding:17px 30px}
+.btn.ghost{background:rgba(255,255,255,.04);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line-2)}
+.btn.ghost::after{box-shadow:inset 0 0 0 1px rgba(255,255,255,.34),0 14px 40px -12px rgba(255,255,255,.18)}
+
+/* ───── шапка ───── */
+header{position:fixed;inset:0 0 auto 0;z-index:50;height:72px}
+header::before{content:"";position:absolute;inset:0;background:rgba(6,7,8,.78);-webkit-backdrop-filter:saturate(160%) blur(18px);backdrop-filter:saturate(160%) blur(18px);
+  border-bottom:1px solid var(--line);transform-origin:top;transition:opacity .5s var(--ease),transform .5s var(--ease)}
+.js header:not(.scrolled)::before{opacity:0}
+header.scrolled::before{transform:scaleY(.78)}
+.bar{position:relative;display:flex;align-items:center;gap:20px;height:72px;transition:transform .5s var(--ease)}
+header.scrolled .bar{transform:translateY(-8px)}
+.logo{display:flex;align-items:center;gap:2px;text-decoration:none;color:var(--ink);font-weight:600;font-size:18px;letter-spacing:.04em}
+.logo svg{width:19px;height:16px;fill:var(--accent);margin-top:1px}
+nav{display:flex;justify-content:center;gap:clamp(18px,2.6vw,36px);flex:1}
+nav a{text-decoration:none;color:var(--dim);font-size:14.5px;transition:color .3s}
+nav a:hover{color:var(--ink)}
+.lang{display:flex;border-radius:999px;padding:3px;box-shadow:inset 0 0 0 1px var(--line)}
+.lang button{background:none;border:0;border-radius:999px;color:var(--dim);font:600 12.5px/1 var(--font);letter-spacing:.04em;padding:7px 10px;cursor:pointer;transition:color .3s,background-color .3s}
+.lang button:hover{color:var(--ink)}
+html[lang=ru] .lang [data-l=ru],html[lang=en] .lang [data-l=en]{background:rgba(255,255,255,.1);color:var(--ink)}
+
+/* ───── типографика ───── */
+.eyebrow{display:inline-flex;align-items:center;gap:10px;font-size:13px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.eyebrow::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none}
+h1{font-size:clamp(40px,7.2vw,92px);line-height:1.02;font-weight:600;letter-spacing:-.04em;text-wrap:balance;overflow-wrap:break-word}
+h1 em{font-style:normal;color:var(--accent)}
+h2{font-size:clamp(30px,4.6vw,60px);line-height:1.06;font-weight:600;letter-spacing:-.035em;text-wrap:balance;overflow-wrap:break-word}
+h3{font-size:clamp(22px,2.2vw,28px);line-height:1.15;font-weight:600;letter-spacing:-.02em;text-wrap:balance}
+.sub{color:var(--dim);font-size:clamp(17px,1.5vw,20px);line-height:1.55;max-width:58ch}
+section{padding-block:var(--sec)}
+.head{display:grid;gap:18px;justify-items:start;margin-bottom:clamp(40px,5vw,72px)}
+.head h2{max-width:18ch}
+
+/* ───── первый экран ───── */
+.hero{position:relative;overflow:hidden;padding:clamp(128px,17vw,208px) 0 clamp(80px,10vw,150px);text-align:center}
+.hero .wrap{position:relative;display:grid;justify-items:center}
+.hero h1{max-width:13ch;margin:22px 0 26px}
+.lead{font-size:clamp(17px,1.7vw,21px);line-height:1.55;color:var(--dim);max-width:60ch}
+.cta{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:38px}
+.meta{margin-top:20px;color:var(--mute);font-size:14px;line-height:1.6}
+.hero .meta,.final .meta{color:var(--dim)}
+
+.stage{position:relative;width:100%;max-width:1120px;margin-top:clamp(56px,7vw,104px);perspective:1600px}
+.glow{position:absolute;inset:-16% -12% -22%;pointer-events:none;
+  background:radial-gradient(46% 48% at 50% 42%,rgba(255,70,85,.2),rgba(255,70,85,0) 72%),radial-gradient(60% 55% at 50% 62%,rgba(150,170,210,.12),rgba(150,170,210,0) 72%)}
+.device{position:relative;transform-origin:50% 0;border-radius:20px;padding:6px;background:linear-gradient(180deg,#22252b,#111317);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 0 0 1px rgba(0,0,0,.6),0 2px 4px rgba(0,0,0,.4),0 28px 56px -16px rgba(0,0,0,.7),0 90px 160px -40px rgba(0,0,0,.9)}
+.js .device{will-change:transform}
+.device img{width:100%;border-radius:14px}
+
+/* ───── цифры ───── */
+.stats{padding-block:0 clamp(8px,2vw,24px)}
+.stats-grid{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line)}
+.stat{padding:clamp(24px,3vw,40px) clamp(16px,2vw,28px) 0;border-left:1px solid var(--line)}
+.stat:first-child{border-left:0;padding-left:0}
+.num{display:block;font-size:clamp(34px,5.6vw,76px);line-height:1;font-weight:500;letter-spacing:-.045em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.num small{font-size:.42em;font-weight:500;letter-spacing:-.01em;color:var(--dim);margin-left:.12em}
+.stat p{margin-top:14px;color:var(--dim);font-size:15px;line-height:1.45;max-width:22ch}
+
+/* ───── бенто ───── */
+.bento{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:20px}
+.tile{position:relative;overflow:hidden;border-radius:var(--r);background:linear-gradient(180deg,var(--tile-2),var(--tile));
+  box-shadow:inset 0 0 0 1px var(--line),inset 0 1px 0 rgba(255,255,255,.06);transition:transform .6s var(--ease)}
+.tile::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .6s var(--ease);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.2);background:radial-gradient(80% 60% at 50% 0%,rgba(255,255,255,.05),rgba(255,255,255,0) 70%)}
+.tile:hover{transform:translateY(-4px)}
+.tile:hover::after{opacity:1}
+.tx{padding:var(--pad)}
+.tx p{color:var(--dim);margin-top:12px;max-width:52ch}
+.tx ul{margin-top:22px;display:grid;gap:10px}
+.tx li{position:relative;padding-left:24px;font-size:16px;line-height:1.5}
+.tx li::before{content:"";position:absolute;left:0;top:.72em;width:12px;height:1px;background:rgba(255,255,255,.45)}
+.dock{padding-left:var(--pad);margin-top:auto}
+.dock img{width:100%;border-radius:14px 0 0 0;box-shadow:0 0 0 1px var(--line-2),-24px -24px 60px -20px rgba(0,0,0,.6)}
+
+.t-wide{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:stretch}
+.t-wide .tx{align-self:center}
+.t-wide .dock{align-self:end;padding-top:var(--pad);padding-left:0}
+.t-match{grid-column:span 7;grid-row:span 2;display:flex;flex-direction:column}
+.t-side{grid-column:span 5;display:flex;flex-direction:column}
+
+/* карты и агенты — абстрактные полоски */
+.bars{display:grid;gap:12px;padding:0 var(--pad) var(--pad);margin-top:auto}
+.bars div{height:8px;border-radius:99px;background:rgba(255,255,255,.06);overflow:hidden}
+.bars i{display:block;height:100%;border-radius:inherit;background:rgba(255,255,255,.28);transform-origin:0 50%;transition:transform 1.4s var(--ease) .25s}
+.bars div:first-child i{background:var(--ink)}
+.js [data-r]:not(.in) .bars i{transform:scaleX(.08)}
+
+/* язык */
+.langs{display:flex;align-items:baseline;gap:.35em;padding:0 var(--pad) var(--pad);margin-top:auto;font-size:clamp(34px,4.4vw,56px);font-weight:600;letter-spacing:-.04em;line-height:1;color:rgba(255,255,255,.2);flex-wrap:wrap}
+.langs span{transition:color .5s}
+html[lang=ru] .lg-ru,html[lang=en] .lg-en{color:var(--ink)}
+
+/* автообновление — макет окна */
+.mock{border-radius:14px 0 0 0;background:#0a0b0d;box-shadow:0 0 0 1px var(--line-2),-24px -24px 60px -20px rgba(0,0,0,.6);overflow:hidden;font-size:13.5px;line-height:1.35}
+.mock-title{display:flex;align-items:center;gap:8px;height:38px;padding:0 14px;color:var(--dim);border-bottom:1px solid var(--line)}
+.mock-title svg{width:13px;height:11px;fill:var(--accent)}
+.mock-title i{margin-left:auto;display:flex;gap:7px}
+.mock-title i b{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.14)}
+.ubar{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;padding:12px 14px;background:#16181d;border-bottom:1px solid var(--line);
+  transition:transform .9s var(--ease) .55s,opacity .9s var(--ease) .55s}
+.js [data-r]:not(.in) .ubar{transform:translateY(-100%);opacity:0}
+.ubar-text{flex:1 1 170px;color:var(--ink);font-weight:500}
+.ubar-text::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-right:10px;vertical-align:.12em}
+.ubar-btns{display:flex;gap:8px}
+.ubtn{padding:7px 14px;border-radius:8px;font-weight:600;color:var(--dim);box-shadow:inset 0 0 0 1px var(--line-2)}
+.ubtn.go{background:var(--accent);color:#fff;box-shadow:none}
+.rows{padding:16px 14px 0;display:grid;gap:10px;-webkit-mask-image:linear-gradient(#000 30%,transparent);mask-image:linear-gradient(#000 30%,transparent)}
+.rows div{display:flex;align-items:center;gap:12px;height:34px;padding:0 10px;border-radius:8px;background:rgba(255,255,255,.03)}
+.rows b{width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,.1);flex:none}
+.rows i{height:6px;border-radius:99px;background:rgba(255,255,255,.1)}
+.rows i:last-child{margin-left:auto;background:rgba(255,255,255,.06)}
+
+/* темы */
+.t-themes{grid-column:1/-1}
+.themes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;padding:0 var(--pad) var(--pad)}
+.themes img{width:100%;border-radius:12px;box-shadow:0 0 0 1px var(--line-2),0 24px 48px -20px rgba(0,0,0,.8);transition:transform .6s var(--ease)}
+.themes figure:hover img{transform:translateY(-4px) scale(1.015)}
+.themes figcaption{margin-top:14px;color:var(--dim);font-size:14px}
+
+/* ───── безопасность ───── */
+.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.mode .tx{display:grid;gap:14px;align-content:start}
+.mode .tx p{margin:0}
+.mode .tx p.fact{color:var(--ink)}
+.tag{justify-self:start;display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);border-radius:999px;padding:6px 12px;box-shadow:inset 0 0 0 1px var(--line-2)}
+.tag::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ok)}
+.tag.warn::before{background:var(--warn)}
+
+/* ───── шаги ───── */
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,3vw,48px);counter-reset:s}
+.step{counter-increment:s;border-top:1px solid var(--line-2);padding-top:24px}
+.step::before{content:"0" counter(s);display:block;font-size:clamp(56px,7vw,96px);line-height:1;font-weight:500;letter-spacing:-.05em;color:rgba(255,255,255,.14);margin-bottom:clamp(20px,3vw,40px);font-variant-numeric:tabular-nums}
+.step p{color:var(--dim);margin-top:10px;font-size:16px}
+
+/* ───── вопросы ───── */
+.faq{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:clamp(32px,5vw,80px);align-items:start}
+.faq .head{margin:0}
+.qa{border-top:1px solid var(--line)}
+details{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:20px;padding:24px 0;font-weight:500;font-size:clamp(17px,1.6vw,20px);line-height:1.35;letter-spacing:-.01em;transition:color .3s}
+summary::-webkit-details-marker{display:none}
+summary:hover{color:#fff}
+.ic{position:relative;flex:none;width:28px;height:28px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--line-2);transition:transform .5s var(--ease)}
+.ic::before,.ic::after{content:"";position:absolute;left:50%;top:50%;width:10px;height:1.5px;margin:-.75px 0 0 -5px;background:var(--ink)}
+.ic::after{transform:rotate(90deg)}
+details[open]:not(.closing) .ic{transform:rotate(45deg)}
+.ans{overflow:hidden}
+.ans p{color:var(--dim);padding-bottom:26px;max-width:66ch}
+.ans a{color:var(--ink);text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:4px;text-decoration-thickness:1.5px}
+
+/* ───── финал ───── */
+.final{position:relative;overflow:hidden;text-align:center;border-top:1px solid var(--line)}
+.final::before{content:"";position:absolute;left:50%;bottom:-40%;width:min(1100px,140%);height:90%;transform:translateX(-50%);pointer-events:none;
+  background:radial-gradient(50% 50% at 50% 50%,rgba(255,70,85,.16),rgba(255,70,85,0) 70%)}
+.final .wrap{position:relative;display:grid;justify-items:center}
+.final h2{max-width:16ch;font-size:clamp(34px,5.6vw,76px)}
+
+footer{border-top:1px solid var(--line);padding-block:36px 52px;color:var(--mute);font-size:13.5px;line-height:1.6}
+footer p{margin-bottom:10px;max-width:92ch;color:#8a8d95}
+footer b{color:var(--dim);font-weight:600}
+
+/* ───── появление (включается только скриптом) ───── */
+.js [data-r]{opacity:0;transform:translateY(28px);transition:opacity 1.1s var(--ease),transform 1.1s var(--ease);will-change:opacity,transform}
+.js [data-r].in{opacity:1;transform:none}
+
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+
+@media (max-width:920px){
+  nav{display:none}
+  .bar{gap:12px}
+  .lang{margin-left:auto}
+  .stats-grid{grid-template-columns:1fr 1fr}
+  .stat:nth-child(3){border-left:0;padding-left:0}
+  .stat:nth-child(n+3){border-top:1px solid var(--line);margin-top:clamp(24px,3vw,40px)}
+  .t-wide{grid-template-columns:1fr}
+  .t-wide .dock{padding-left:var(--pad);padding-top:0}
+  .t-match,.t-side{grid-column:1/-1;grid-row:auto}
+  .t-side .bars,.t-side .langs{margin-top:8px}
+  .modes,.steps,.faq{grid-template-columns:1fr}
+  .themes{grid-template-columns:1fr}
+  .faq .head{margin-bottom:8px}
+  :root{--r:22px}
+}
+@media (max-width:540px){
+  body{font-size:16px}
+  .bento,.modes{gap:14px}
+  .cta{flex-direction:column;align-items:stretch;width:100%}
+  .btn.big{padding:16px 22px;font-size:16px}
+  .device{padding:4px;border-radius:14px}
+  .device img{border-radius:10px}
+  .logo{font-size:17px}
+  header .btn{padding:9px 14px;font-size:14px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+  .btn:hover,.tile:hover,.themes figure:hover img{transform:none!important}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap bar">
+    <a class="logo" href="#top" aria-label="ValStat">
+      <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><path d="M0,0 L.27,0 L.5,.62 L.585,.4 L.8,.52 L.58,1 L.42,1 Z M.62,.3 L.73,0 L1,0 L.84,.42 Z"/></svg>ALSTAT
+    </a>
+    <nav aria-label="ValStat">
+      <a href="#features"><span class="ru">Возможности</span><span class="en">Features</span></a>
+      <a href="#safety"><span class="ru">Безопасность</span><span class="en">Safety</span></a>
+      <a href="#start"><span class="ru">Как начать</span><span class="en">Get started</span></a>
+      <a href="#faq"><span class="ru">Вопросы</span><span class="en">FAQ</span></a>
+      <a href="https://github.com/valstat-app/valstat" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-l="ru">RU</button><button type="button" data-l="en">EN</button>
+    </div>
+    <a class="btn dl" href="https://github.com/valstat-app/valstat/releases/latest/download/ValStat.zip"><span class="ru">Скачать</span><span class="en">Download</span></a>
+  </div>
+</header>
+
+<main id="top">
+
+<div class="hero">
+  <div class="wrap">
+    <div class="eyebrow" data-r><span class="ru">Трекер для Valorant · Windows</span><span class="en">Valorant tracker · Windows</span></div>
+    <h1 data-r><span class="ru">Вся статистика матча. <em>Ноль нагрузки</em> на игру.</span><span class="en">Every stat in your match. <em>Zero load</em> on the game.</span></h1>
+    <p class="lead" data-r>
+      <span class="ru">ValStat показывает ранги, пики и винрейт всех десяти игроков ещё на выборе агентов, а после матча — полную историю и разбор. Программа весит полмегабайта и не мешает игре.</span>
+      <span class="en">ValStat shows ranks, peaks and win rates for all ten players right at agent select, plus full match history afterwards. A half-megabyte app that stays out of the game's way.</span>
+    </p>
+    <div class="cta" data-r>
+      <a class="btn big dl" href="https://github.com/valstat-app/valstat/releases/latest/download/ValStat.zip">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v10.2l3.6-3.6L18 11l-6 6-6-6 1.4-1.4 3.6 3.6V3zM5 19h14v2H5v-2z"/></svg>
+        <span class="ru">Скачать для Windows</span><span class="en">Download for Windows</span>
+      </a>
+      <a class="btn big ghost" href="https://github.com/valstat-app/valstat/releases/latest">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+        <span class="ru">Скачать с GitHub</span><span class="en">Get it on GitHub</span>
+      </a>
+    </div>
+    <p class="meta" data-r><span class="ru">Версия 1.2.0 · 0,5 МБ · бесплатно<br>Windows 10 и 11, без установки</span><span class="en">Version 1.2.0 · 0.5 MB · free<br>Windows 10 and 11, no installer</span></p>
+
+    <div class="stage" data-r>
+      <div class="glow" aria-hidden="true"></div>
+      <div class="device">
+        <img class="ru" src="img/live-ru.png" width="1164" height="681" alt="Таблица текущего матча в ValStat: ранги, пики, винрейт и K/D всех игроков">
+        <img class="en" src="img/live.png" width="1164" height="681" alt="Live match table in ValStat: ranks, peaks, win rate and K/D for every player">
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="wrap">
+    <div class="stats-grid">
+      <div class="stat" data-r>
+        <b class="num"><span class="ru"><span data-count="0.5" data-dec="1" data-sep=",">0,5</span><small>МБ</small></span><span class="en"><span data-count="0.5" data-dec="1" data-sep=".">0.5</span><small>MB</small></span></b>
+        <p><span class="ru">размер программы</span><span class="en">app size</span></p>
+      </div>
+      <div class="stat" data-r>
+        <b class="num"><span class="ru">≈ <span data-count="0.4" data-dec="1" data-sep=",">0,4</span><small>%</small></span><span class="en">≈ <span data-count="0.4" data-dec="1" data-sep=".">0.4</span><small>%</small></span></b>
+        <p><span class="ru">одного ядра процессора в работе</span><span class="en">of one CPU core while running</span></p>
+      </div>
+      <div class="stat" data-r>
+        <b class="num"><span class="ru"><span data-count="37" data-dec="0" data-sep=",">37</span><small>МБ</small></span><span class="en"><span data-count="37" data-dec="0" data-sep=".">37</span><small>MB</small></span></b>
+        <p><span class="ru">памяти в свёрнутом виде</span><span class="en">of memory when minimized</span></p>
+      </div>
+      <div class="stat" data-r>
+        <b class="num"><span class="ru"><span data-count="0.9" data-dec="1" data-sep=",">0,9</span><small>с</small></span><span class="en"><span data-count="0.9" data-dec="1" data-sep=".">0.9</span><small>s</small></span></b>
+        <p><span class="ru">от запуска до окна</span><span class="en">from launch to window</span></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<section id="features">
+  <div class="wrap">
+    <div class="head">
+      <div class="eyebrow" data-r><span class="ru">Возможности</span><span class="en">Features</span></div>
+      <h2 data-r><span class="ru">Всё, что нужно знать о матче</span><span class="en">Everything worth knowing about a match</span></h2>
+      <p class="sub" data-r><span class="ru">Без рекламы, без фоновых служб и без встроенного в игру оверлея.</span><span class="en">No ads, no background services and no overlay injected into the game.</span></p>
+    </div>
+
+    <div class="bento">
+
+      <article class="tile t-wide" data-r>
+        <div class="tx">
+          <h3><span class="ru">Профиль любого игрока</span><span class="en">Any player's profile</span></h3>
+          <p><span class="ru">Введи ник и тег — и получишь ранг, пик с указанием акта и историю матчей.</span><span class="en">Enter a name and tag to get rank, peak with its act, and match history.</span></p>
+          <ul>
+            <li><span class="ru">Фильтр по режимам и выбор акта</span><span class="en">Filter by mode, pick an act</span></li>
+            <li><span class="ru">K/D, попадания в голову, ACS и винрейт считаются за весь акт</span><span class="en">K/D, headshot %, ACS and win rate are calculated for the whole act</span></li>
+            <li><span class="ru">K/D, процент в голову, ACS и изменение RR по каждому матчу</span><span class="en">K/D, headshot %, ACS and RR change per match</span></li>
+            <li><span class="ru">Кнопка «назад» помнит все открытые профили</span><span class="en">The back button remembers every profile you opened</span></li>
+          </ul>
+        </div>
+        <div class="dock">
+          <img class="ru" src="img/profile-ru.png" width="1164" height="681" loading="lazy" alt="Профиль игрока: ранг, пик и список последних матчей">
+          <img class="en" src="img/profile.png" width="1164" height="681" loading="lazy" alt="Player profile: rank, peak and a list of recent matches">
+        </div>
+      </article>
+
+      <article class="tile t-match" data-r>
+        <div class="tx">
+          <h3><span class="ru">Разбор сыгранного матча</span><span class="en">Full scoreboard for past matches</span></h3>
+          <p><span class="ru">Нажми на любой матч в истории, чтобы открыть полную таблицу обеих команд.</span><span class="en">Click any match in the history to open the full table for both teams.</span></p>
+          <ul>
+            <li><span class="ru">Кто играл в пати — отмечено цветной точкой</span><span class="en">Parties are marked with a colored dot</span></li>
+            <li><span class="ru">Из таблицы можно перейти в профиль любого игрока</span><span class="en">Jump from the table to any player's profile</span></li>
+          </ul>
+        </div>
+        <div class="dock">
+          <img class="ru" src="img/match-ru.png" width="1164" height="681" loading="lazy" alt="Таблица сыгранного матча с результатами всех игроков">
+          <img class="en" src="img/match.png" width="1164" height="681" loading="lazy" alt="Scoreboard of a finished match with every player's results">
+        </div>
+      </article>
+
+      <article class="tile t-side" data-r>
+        <div class="tx">
+          <h3><span class="ru">Карты и агенты</span><span class="en">Maps &amp; agents</span></h3>
+          <p><span class="ru">Твой винрейт на каждой карте и лучшие агенты по ролям — по матчам игроков с самым высоким рангом.</span><span class="en">Your win rate per map and the best agents by role, based on matches of top-ranked players.</span></p>
+        </div>
+        <div class="bars" aria-hidden="true">
+          <div><i style="width:78%"></i></div>
+          <div><i style="width:64%"></i></div>
+          <div><i style="width:55%"></i></div>
+          <div><i style="width:41%"></i></div>
+        </div>
+      </article>
+
+      <article class="tile t-side" data-r>
+        <div class="tx">
+          <h3><span class="ru">Русский и английский</span><span class="en">Russian &amp; English</span></h3>
+          <p><span class="ru">Язык интерфейса переключается в настройках.</span><span class="en">Switch the interface language in settings.</span></p>
+        </div>
+        <div class="langs" aria-hidden="true"><span class="lg-ru">Русский</span><span class="lg-en">English</span></div>
+      </article>
+
+      <article class="tile t-wide" data-r>
+        <div class="tx">
+          <h3><span class="ru">Обновляется сам. В один клик.</span><span class="en">Updates itself. In one click.</span></h3>
+          <p><span class="ru">При запуске ValStat проверяет, не вышла ли новая версия. Если вышла — вверху окна появится полоска с кнопкой «Обновить». Скачивать заново ничего не нужно.</span><span class="en">On start, ValStat checks whether a new version is out. If it is, a bar with an Update button appears at the top of the window. Nothing to re-download by hand.</span></p>
+          <ul>
+            <li><span class="ru">Один клик — и программа сама скачает обновление</span><span class="en">One click, and the app downloads the update for you</span></li>
+            <li><span class="ru">Сверит контрольную сумму, чтобы файл точно был целым</span><span class="en">It verifies the checksum, so the file is exactly what it should be</span></li>
+            <li><span class="ru">И перезапустится уже обновлённой</span><span class="en">Then it restarts, already up to date</span></li>
+            <li><span class="ru">Проверить обновления вручную можно в настройках</span><span class="en">You can also check for updates manually in Settings</span></li>
+          </ul>
+        </div>
+        <div class="dock">
+          <div class="mock" aria-hidden="true">
+            <div class="mock-title">
+              <svg viewBox="0 0 1 1" preserveAspectRatio="none"><path d="M0,0 L.27,0 L.5,.62 L.585,.4 L.8,.52 L.58,1 L.42,1 Z M.62,.3 L.73,0 L1,0 L.84,.42 Z"/></svg>
+              ValStat
+              <i><b></b><b></b><b></b></i>
+            </div>
+            <div class="ubar">
+              <div class="ubar-text"><span class="ru">Вышла новая версия ValStat 1.3.0.</span><span class="en">ValStat 1.3.0 is out.</span></div>
+              <div class="ubar-btns">
+                <div class="ubtn go"><span class="ru">Обновить</span><span class="en">Update</span></div>
+                <div class="ubtn"><span class="ru">Позже</span><span class="en">Later</span></div>
+              </div>
+            </div>
+            <div class="rows">
+              <div><b></b><i style="width:32%"></i><i style="width:12%"></i></div>
+              <div><b></b><i style="width:24%"></i><i style="width:16%"></i></div>
+              <div><b></b><i style="width:38%"></i><i style="width:10%"></i></div>
+              <div><b></b><i style="width:28%"></i><i style="width:14%"></i></div>
+              <div><b></b><i style="width:34%"></i><i style="width:12%"></i></div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="tile t-themes" data-r>
+        <div class="tx">
+          <h3><span class="ru">Темы на любой вкус — и свои собственные</span><span class="en">Themes for every taste — and your own</span></h3>
+          <p><span class="ru">Десять готовых тем, включая прозрачное «стекло». Любую можно перекрасить под себя и поделиться ею с друзьями одним файлом.</span><span class="en">Ten built-in themes, including translucent glass. Recolor any of them and share your theme with friends as a single file.</span></p>
+        </div>
+        <div class="themes">
+          <figure>
+            <img class="ru" src="img/glass-ru.png" width="1164" height="681" loading="lazy" alt="Тема «Стекло тёмное»">
+            <img class="en" src="img/glass.png" width="1164" height="681" loading="lazy" alt="Dark Glass theme">
+            <figcaption><span class="ru">Стекло</span><span class="en">Glass</span></figcaption>
+          </figure>
+          <figure>
+            <img class="ru" src="img/sakura-ru.png" width="1164" height="681" loading="lazy" alt="Тема «Сакура»">
+            <img class="en" src="img/sakura.png" width="1164" height="681" loading="lazy" alt="Sakura theme">
+            <figcaption><span class="ru">Сакура</span><span class="en">Sakura</span></figcaption>
+          </figure>
+          <figure>
+            <img class="ru" src="img/paper-ru.png" width="1164" height="681" loading="lazy" alt="Светлая тема «Бумага»">
+            <img class="en" src="img/paper.png" width="1164" height="681" loading="lazy" alt="Light Paper theme">
+            <figcaption><span class="ru">Бумага</span><span class="en">Paper</span></figcaption>
+          </figure>
+        </div>
+      </article>
+
+    </div>
+  </div>
+</section>
+
+<section id="safety">
+  <div class="wrap">
+    <div class="head">
+      <div class="eyebrow" data-r><span class="ru">Безопасность</span><span class="en">Safety</span></div>
+      <h2 data-r><span class="ru">Честно про риск блокировки</span><span class="en">Straight talk about ban risk</span></h2>
+      <p class="sub" data-r><span class="ru">ValStat ничего не внедряет в игру, не читает её память и не рисует поверх неё. У программы два режима, и ты сам выбираешь, какой включить.</span><span class="en">ValStat injects nothing into the game, doesn't read its memory and doesn't draw over it. There are two modes, and you choose which one to use.</span></p>
+    </div>
+    <div class="modes">
+      <article class="tile mode" data-r>
+        <div class="tx">
+          <span class="tag"><span class="ru">По умолчанию</span><span class="en">Default</span></span>
+          <h3><span class="ru">Безопасный режим</span><span class="en">Safe mode</span></h3>
+          <p><span class="ru">Профили, история матчей и карты берутся из открытого сервиса HenrikDev через интернет. К игре и её клиенту программа не обращается вообще.</span><span class="en">Profiles, match history and maps come from the public HenrikDev service over the internet. The app never touches the game or its client.</span></p>
+          <p class="fact"><span class="ru">Риска для аккаунта нет: с точки зрения игры это то же самое, что открыть сайт со статистикой.</span><span class="en">No risk to your account: from the game's point of view it's the same as opening a stats website.</span></p>
+        </div>
+      </article>
+      <article class="tile mode" data-r>
+        <div class="tx">
+          <span class="tag warn"><span class="ru">По желанию</span><span class="en">Optional</span></span>
+          <h3><span class="ru">Таблица текущего матча</span><span class="en">Live match table</span></h3>
+          <p><span class="ru">Чтобы показать игроков ещё до начала раунда, программа спрашивает данные у клиента Riot на твоём компьютере — так же работают другие трекеры.</span><span class="en">To show players before the round starts, the app asks the Riot client on your PC for data — the same way other trackers work.</span></p>
+          <p class="fact"><span class="ru">Riot официально такие программы не одобряет, поэтому небольшой риск остаётся. Режим выключен, пока ты сам его не включишь.</span><span class="en">Riot doesn't officially approve apps like this, so a small risk remains. The mode stays off until you turn it on.</span></p>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section id="start">
+  <div class="wrap">
+    <div class="head">
+      <div class="eyebrow" data-r><span class="ru">Как начать</span><span class="en">Get started</span></div>
+      <h2 data-r><span class="ru">Три шага, пара минут</span><span class="en">Three steps, a couple of minutes</span></h2>
+    </div>
+    <ol class="steps" role="list">
+      <li class="step" data-r>
+        <h3><span class="ru">Скачай и запусти</span><span class="en">Download and run</span></h3>
+        <p><span class="ru">Скачай архив, распакуй в любую папку и запусти ValStat.exe. Установка не нужна.</span><span class="en">Download the archive, extract it to any folder and run ValStat.exe. No installation needed.</span></p>
+      </li>
+      <li class="step" data-r>
+        <h3><span class="ru">Получи бесплатный ключ</span><span class="en">Get a free key</span></h3>
+        <p><span class="ru">Статистику отдаёт сервис HenrikDev, и он выдаёт каждому личный ключ. Программа сама покажет, где его взять.</span><span class="en">Stats are served by HenrikDev, which gives everyone a personal key. The app walks you through getting one.</span></p>
+      </li>
+      <li class="step" data-r>
+        <h3><span class="ru">Введи свой ник</span><span class="en">Enter your name</span></h3>
+        <p><span class="ru">Ник с тегом, например Player#EUW. После этого твой профиль открывается сразу при запуске.</span><span class="en">Name with tag, like Player#EUW. After that your profile opens right at launch.</span></p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap faq">
+    <div class="head">
+      <div class="eyebrow" data-r><span class="ru">Вопросы</span><span class="en">FAQ</span></div>
+      <h2 data-r><span class="ru">Частые вопросы</span><span class="en">Common questions</span></h2>
+    </div>
+    <div class="qa" data-r>
+      <details>
+        <summary><span><span class="ru">Windows пишет «неизвестный издатель» — это нормально?</span><span class="en">Windows says "unknown publisher" — is that normal?</span></span><span class="ic" aria-hidden="true"></span></summary>
+        <div class="ans"><p><span class="ru">Да. Так Windows встречает любую программу без платной цифровой подписи. Нажми «Подробнее», затем «Выполнить в любом случае».</span><span class="en">Yes. Windows shows this for any app without a paid digital signature. Click "More info", then "Run anyway".</span></p></div>
+      </details>
+      <details>
+        <summary><span><span class="ru">Программа не запускается</span><span class="en">The app won't start</span></span><span class="ic" aria-hidden="true"></span></summary>
+        <div class="ans"><p><span class="ru">Скорее всего, не хватает бесплатного компонента Microsoft — .NET 9 Desktop Runtime. <a href="https://aka.ms/dotnet/9.0/windowsdesktop-runtime-win-x64.exe">Скачай его с сайта Microsoft</a>, установи и запусти ValStat снова.</span><span class="en">Most likely the free Microsoft component .NET 9 Desktop Runtime is missing. <a href="https://aka.ms/dotnet/9.0/windowsdesktop-runtime-win-x64.exe">Download it from Microsoft</a>, install it and start ValStat again.</span></p></div>
+      </details>
+      <details>
+        <summary><span><span class="ru">Зачем нужен ключ и почему он у каждого свой?</span><span class="en">Why do I need a key, and why is it personal?</span></span><span class="ic" aria-hidden="true"></span></summary>
+        <div class="ans"><p><span class="ru">Сервис HenrikDev ограничивает число запросов в минуту на один ключ. Со своим ключом лимит только твой, и чужие запросы его не расходуют. Ключ бесплатный и хранится только на твоём компьютере.</span><span class="en">HenrikDev limits requests per minute per key. With your own key the limit is yours alone and nobody else uses it up. The key is free and is stored only on your PC.</span></p></div>
+      </details>
+      <details>
+        <summary><span><span class="ru">Программа что-то отправляет о мне?</span><span class="en">Does the app send anything about me?</span></span><span class="ic" aria-hidden="true"></span></summary>
+        <div class="ans"><p><span class="ru">Нет. У ValStat нет своего сервера: настройки, ключ и темы лежат на твоём компьютере, а запросы идут напрямую к HenrikDev и за картинками агентов и рангов.</span><span class="en">No. ValStat has no server of its own: settings, key and themes stay on your PC, and requests go straight to HenrikDev and to an image host for agent and rank icons.</span></p></div>
+      </details>
+      <details>
+        <summary><span><span class="ru">Какие регионы поддерживаются?</span><span class="en">Which regions are supported?</span></span><span class="ic" aria-hidden="true"></span></summary>
+        <div class="ans"><p><span class="ru">Программа сделана и проверена на европейском регионе (EU). На других регионах работа не проверялась.</span><span class="en">The app was built and tested on the European region (EU). Other regions haven't been tested.</span></p></div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<section class="final">
+  <div class="wrap">
+    <h2 data-r><span class="ru">Узнай, с кем играешь, ещё до первого раунда</span><span class="en">Know who you're playing with before round one</span></h2>
+    <div class="cta" data-r>
+      <a class="btn big dl" href="https://github.com/valstat-app/valstat/releases/latest/download/ValStat.zip">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v10.2l3.6-3.6L18 11l-6 6-6-6 1.4-1.4 3.6 3.6V3zM5 19h14v2H5v-2z"/></svg>
+        <span class="ru">Скачать ValStat</span><span class="en">Download ValStat</span>
+      </a>
+      <a class="btn big ghost" href="https://github.com/valstat-app/valstat/releases/latest">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+        <span class="ru">Скачать с GitHub</span><span class="en">Get it on GitHub</span>
+      </a>
+    </div>
+    <p class="meta" data-r><span class="ru">Версия 1.2.0 · 0,5 МБ · бесплатно · Windows 10 и 11</span><span class="en">Version 1.2.0 · 0.5 MB · free · Windows 10 and 11</span></p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><b>ValStat by miha</b></p>
+    <p class="ru">ValStat — неофициальная программа. Она не одобрена Riot Games и не отражает взгляды или мнение Riot Games или кого-либо, кто официально участвует в создании или управлении продуктами Riot Games. VALORANT и Riot Games — товарные знаки или зарегистрированные товарные знаки Riot Games, Inc.</p>
+    <p class="en">ValStat isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. VALORANT and Riot Games are trademarks or registered trademarks of Riot Games, Inc.</p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var root = document.documentElement, titles = {
+    ru: "ValStat — лёгкий трекер статистики Valorant",
+    en: "ValStat — a lightweight Valorant stats tracker"
+  };
+  function set(l) {
+    root.lang = l; document.title = titles[l];
+    try { localStorage.setItem("lang", l); } catch (e) {}
+  }
+  var saved = null;
+  try { saved = localStorage.getItem("lang"); } catch (e) {}
+  set(saved || ((navigator.language || "ru").toLowerCase().indexOf("ru") === 0 ? "ru" : "en"));
+  document.querySelectorAll(".lang button").forEach(function (b) {
+    b.addEventListener("click", function () { set(b.dataset.l); });
+  });
+})();
+</script>
+
+<script>
+/* Движение: шапка, «посадка» скриншота, появление секций, счётчики, плавный FAQ. */
+(function () {
+  var root = document.documentElement;
+  try {
+    var motion = root.classList.contains("js");
+    var header = document.querySelector("header");
+    var stage = document.querySelector(".stage");
+    var device = document.querySelector(".device");
+    var glow = document.querySelector(".glow");
+    var ticking = false;
+
+    function frame() {
+      ticking = false;
+      var y = window.pageYOffset || root.scrollTop || 0;
+      header.classList.toggle("scrolled", y > 16);
+      if (motion && stage && device) {
+        var vh = window.innerHeight || 800;
+        var top = stage.getBoundingClientRect().top;
+        var p = 1 - (top - vh * 0.12) / (vh * 0.8);
+        p = p < 0 ? 0 : p > 1 ? 1 : p;
+        var e = p * (2 - p);
+        device.style.transform = "rotateX(" + (14 * (1 - e)).toFixed(2) + "deg) scale(" + (0.9 + 0.1 * e).toFixed(4) + ")";
+        if (glow) glow.style.opacity = (0.35 + 0.65 * e).toFixed(3);
+      }
+    }
+    function onScroll() {
+      if (!ticking) { ticking = true; window.requestAnimationFrame(frame); }
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    frame();
+
+    if (motion) {
+      /* появление секций */
+      var io = new IntersectionObserver(function (entries) {
+        var n = 0;
+        entries.forEach(function (en) {
+          if (!en.isIntersecting) return;
+          var el = en.target, delay = Math.min(n, 5) * 90;
+          n++;
+          io.unobserve(el);
+          el.style.transitionDelay = delay + "ms";
+          el.classList.add("in");
+          setTimeout(function () {
+            el.style.transitionDelay = "";
+            el.removeAttribute("data-r");
+            el.classList.remove("in");
+          }, delay + 2200);
+        });
+      }, { rootMargin: "0px 0px -6% 0px", threshold: 0.08 });
+      document.querySelectorAll("[data-r]").forEach(function (el) { io.observe(el); });
+
+      /* счётчики */
+      var statsBox = document.querySelector(".stats-grid");
+      var nums = document.querySelectorAll("[data-count]");
+      if (statsBox && nums.length) {
+        var fmt = function (el, v) {
+          el.textContent = v.toFixed(+el.getAttribute("data-dec")).replace(".", el.getAttribute("data-sep"));
+        };
+        var cio = new IntersectionObserver(function (entries) {
+          if (!entries.some(function (en) { return en.isIntersecting; })) return;
+          cio.disconnect();
+          var t0 = null, dur = 1600;
+          nums.forEach(function (el) { fmt(el, 0); });
+          var step = function (t) {
+            if (t0 === null) t0 = t;
+            var p = Math.min((t - t0) / dur, 1), e = 1 - Math.pow(1 - p, 4);
+            nums.forEach(function (el) { fmt(el, parseFloat(el.getAttribute("data-count")) * e); });
+            if (p < 1) window.requestAnimationFrame(step);
+          };
+          window.requestAnimationFrame(step);
+        }, { threshold: 0.2 });
+        cio.observe(statsBox);
+      }
+
+      /* плавное раскрытие FAQ */
+      var ease = "cubic-bezier(.16,1,.3,1)";
+      document.querySelectorAll("details").forEach(function (d) {
+        var s = d.querySelector("summary"), c = d.querySelector(".ans"), anim = null;
+        if (!s || !c || !c.animate) return;
+        s.addEventListener("click", function (ev) {
+          ev.preventDefault();
+          if (anim) { anim.onfinish = null; anim.cancel(); anim = null; }
+          var opening = !d.open || d.classList.contains("closing");
+          if (opening) {
+            d.classList.remove("closing");
+            d.open = true;
+            anim = c.animate(
+              [{ height: "0px", opacity: 0 }, { height: c.scrollHeight + "px", opacity: 1 }],
+              { duration: 520, easing: ease });
+            anim.onfinish = function () { anim = null; };
+          } else {
+            d.classList.add("closing");
+            anim = c.animate(
+              [{ height: c.offsetHeight + "px", opacity: 1 }, { height: "0px", opacity: 0 }],
+              { duration: 380, easing: ease });
+            anim.onfinish = function () { d.open = false; d.classList.remove("closing"); anim = null; };
+          }
+        });
+      });
+    }
+    window.__vs = true;
+  } catch (e) {
+    root.classList.remove("js");
+  }
+})();
+</script>
+</body>
+</html>
